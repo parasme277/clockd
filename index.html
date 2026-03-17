@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clockd — Know Where Your Time Goes</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #07070d;
+      --bg2: #0e0e1a;
+      --bg3: #141424;
+      --text: #e8e6f0;
+      --muted: #6b6880;
+      --dim: #2a2840;
+      --purple: #a78bfa;
+      --purple-dim: #a78bfa22;
+      --purple-border: #a78bfa44;
+      --green: #34d399;
+      --pink: #f472b6;
+      --blue: #60a5fa;
+      --amber: #facc15;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    /* ── NOISE OVERLAY ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.025;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── NAV ── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      padding: 0 40px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(7,7,13,0.8);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid #ffffff08;
+    }
+
+    .nav-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      letter-spacing: 0.05em;
+    }
+
+    .nav-dot {
+      width: 8px; height: 8px;
+      background: var(--purple);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 #a78bfa55; }
+      50% { opacity: 0.7; transform: scale(0.85); box-shadow: 0 0 0 6px #a78bfa00; }
+    }
+
+    .nav-cta {
+      background: var(--purple);
+      color: #fff;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      padding: 8px 16px;
+      border-radius: 6px;
+      text-decoration: none;
+      transition: opacity 0.15s;
+    }
+
+    .nav-cta:hover { opacity: 0.85; }
+
+    /* ── HERO ── */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 120px 24px 80px;
+      overflow: hidden;
+    }
+
+    .hero-glow {
+      position: absolute;
+      top: 10%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 700px;
+      height: 400px;
+      background: radial-gradient(ellipse, #a78bfa18 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .hero-glow2 {
+      position: absolute;
+      bottom: 0;
+      left: 20%;
+      width: 400px;
+      height: 300px;
+      background: radial-gradient(ellipse, #60a5fa10 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--purple-dim);
+      border: 1px solid var(--purple-border);
+      color: var(--purple);
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      padding: 6px 14px;
+      border-radius: 100px;
+      margin-bottom: 32px;
+      animation: fadeUp 0.6s ease forwards;
+    }
+
+    .badge-dot {
+      width: 5px; height: 5px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: pulse 1.5s infinite;
+    }
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(48px, 8vw, 88px);
+      font-weight: 800;
+      line-height: 1.0;
+      letter-spacing: -0.02em;
+      color: #fff;
+      margin-bottom: 24px;
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+
+    h1 span {
+      background: linear-gradient(135deg, var(--purple) 0%, var(--blue) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-sub {
+      font-size: clamp(16px, 2vw, 20px);
+      color: var(--muted);
+      max-width: 520px;
+      margin: 0 auto 48px;
+      animation: fadeUp 0.6s 0.2s ease both;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      animation: fadeUp 0.6s 0.3s ease both;
+    }
+
+    .btn-primary {
+      background: var(--purple);
+      color: #fff;
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      padding: 14px 28px;
+      border-radius: 8px;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+
+    .btn-primary:hover {
+      background: #b89dfc;
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+      padding: 14px 28px;
+      border-radius: 8px;
+      border: 1px solid var(--dim);
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+
+    .btn-ghost:hover {
+      border-color: #ffffff30;
+      color: var(--text);
+    }
+
+    /* ── EXTENSION PREVIEW ── */
+    .preview-wrap {
+      margin-top: 80px;
+      position: relative;
+      animation: fadeUp 0.6s 0.4s ease both;
+    }
+
+    .preview-glow {
+      position: absolute;
+      inset: -40px;
+      background: radial-gradient(ellipse, #a78bfa15 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .extension-mockup {
+      width: 340px;
+      background: #0a0a0f;
+      border: 1px solid #ffffff15;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 40px 80px rgba(0,0,0,0.6), 0 0 0 1px #a78bfa22;
+      font-family: 'DM Mono', monospace;
+      position: relative;
+    }
+
+    .mock-header {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16162a 100%);
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid #ffffff10;
+    }
+
+    .mock-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .mock-dot {
+      width: 6px; height: 6px;
+      background: var(--purple);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    .mock-stats {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .mock-ring {
+      width: 52px; height: 52px;
+      border-radius: 50%;
+      background: conic-gradient(#34d399 270deg, #ffffff0a 270deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .mock-ring-inner {
+      width: 38px; height: 38px;
+      background: #0e0e1a;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mock-ring-num {
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1;
+    }
+
+    .mock-ring-label { font-size: 7px; color: #555; }
+
+    .mock-right { flex: 1; }
+
+    .mock-stat-row { display: flex; gap: 12px; margin-bottom: 5px; }
+
+    .mock-stat { }
+    .mock-stat-l { font-size: 8px; color: #555; text-transform: uppercase; letter-spacing: 0.1em; }
+    .mock-stat-v { font-size: 14px; font-weight: 500; color: var(--purple); }
+
+    .mock-goal-bar { height: 3px; background: #ffffff0a; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+    .mock-goal-fill { height: 100%; width: 72%; background: var(--green); border-radius: 2px; }
+    .mock-goal-label { font-size: 8px; color: #555; margin-top: 3px; }
+
+    .mock-tabs {
+      display: flex;
+      border-bottom: 1px solid #ffffff08;
+    }
+
+    .mock-tab {
+      flex: 1;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #444;
+      padding: 7px 4px;
+      text-align: center;
+    }
+
+    .mock-tab.active { color: var(--purple); border-bottom: 2px solid var(--purple); }
+
+    .mock-body { padding: 8px 12px 12px; }
+
+    .mock-site {
+      padding: 7px 0;
+      border-bottom: 1px solid #ffffff06;
+    }
+
+    .mock-site:last-child { border-bottom: none; }
+
+    .mock-site-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 11px;
+    }
+
+    .mock-site-info { display: flex; align-items: center; gap: 5px; }
+
+    .mock-favicon {
+      width: 12px; height: 12px;
+      border-radius: 2px;
+      background: #222;
+      flex-shrink: 0;
+      font-size: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #888;
+    }
+
+    .mock-domain { color: #d0cce8; }
+    .mock-live { width: 5px; height: 5px; background: var(--green); border-radius: 50%; animation: pulse 1.5s infinite; }
+    .mock-time { color: #fff; font-weight: 500; }
+    .mock-pct { color: #444; font-size: 10px; }
+
+    .mock-bar { height: 2px; background: #ffffff08; border-radius: 2px; overflow: hidden; }
+
+    .mock-footer {
+      padding: 6px 12px;
+      border-top: 1px solid #ffffff06;
+      text-align: center;
+      font-size: 9px;
+      color: #222;
+    }
+
+    .mock-footer span { color: #a78bfa44; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── STATS BAR ── */
+    .stats-bar {
+      border-top: 1px solid #ffffff08;
+      border-bottom: 1px solid #ffffff08;
+      padding: 32px 40px;
+      display: flex;
+      justify-content: center;
+      gap: 80px;
+      flex-wrap: wrap;
+      background: var(--bg2);
+    }
+
+    .stat-item { text-align: center; }
+    .stat-num {
+      font-family: 'Syne', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+    .stat-num span { color: var(--purple); }
+    .stat-desc { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    /* ── FEATURES ── */
+    section { padding: 100px 40px; max-width: 1100px; margin: 0 auto; }
+
+    .section-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--purple);
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(32px, 4vw, 48px);
+      font-weight: 800;
+      line-height: 1.1;
+      color: #fff;
+      margin-bottom: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .section-sub {
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 500px;
+      margin-bottom: 60px;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1px;
+      background: #ffffff08;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .feature-card {
+      background: var(--bg2);
+      padding: 32px;
+      transition: background 0.2s;
+    }
+
+    .feature-card:hover { background: var(--bg3); }
+
+    .feature-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      background: var(--purple-dim);
+      border: 1px solid var(--purple-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      margin-bottom: 20px;
+    }
+
+    .feature-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+
+    .feature-desc {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    /* ── HOW IT WORKS ── */
+    .steps { display: flex; flex-direction: column; gap: 0; position: relative; }
+
+    .steps::before {
+      content: '';
+      position: absolute;
+      left: 19px;
+      top: 0; bottom: 0;
+      width: 1px;
+      background: linear-gradient(to bottom, var(--purple), #a78bfa00);
+    }
+
+    .step {
+      display: flex;
+      gap: 24px;
+      padding: 32px 0;
+      border-bottom: 1px solid #ffffff06;
+    }
+
+    .step:last-child { border-bottom: none; }
+
+    .step-num {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      background: var(--bg2);
+      border: 1px solid var(--purple-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--purple);
+      flex-shrink: 0;
+    }
+
+    .step-content { flex: 1; padding-top: 6px; }
+    .step-title { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+    .step-desc { font-size: 15px; color: var(--muted); }
+
+    /* ── PRIVACY ── */
+    .privacy-card {
+      background: var(--bg2);
+      border: 1px solid #ffffff10;
+      border-radius: 16px;
+      padding: 48px;
+      display: flex;
+      gap: 48px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .privacy-icon {
+      font-size: 48px;
+      flex-shrink: 0;
+    }
+
+    .privacy-points { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
+
+    .privacy-point {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .check {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: #34d39922;
+      border: 1px solid #34d39944;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: var(--green);
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    /* ── CTA SECTION ── */
+    .cta-section {
+      text-align: center;
+      padding: 100px 40px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cta-section::before {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 600px; height: 400px;
+      background: radial-gradient(ellipse, #a78bfa12 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .cta-section h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(36px, 5vw, 60px);
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.02em;
+      margin-bottom: 20px;
+    }
+
+    .cta-section p {
+      font-size: 17px;
+      color: var(--muted);
+      margin-bottom: 40px;
+    }
+
+    .install-steps {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 40px;
+    }
+
+    .install-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    .install-sep { color: #333; }
+
+    /* ── FOOTER ── */
+    footer {
+      border-top: 1px solid #ffffff08;
+      padding: 32px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .footer-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .footer-credit {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: #333;
+      letter-spacing: 0.05em;
+    }
+
+    .footer-credit span { color: #a78bfa44; }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 640px) {
+      nav { padding: 0 20px; }
+      section { padding: 60px 20px; }
+      .stats-bar { gap: 32px; padding: 32px 20px; }
+      .privacy-card { padding: 28px; }
+      .cta-section { padding: 60px 20px; }
+      footer { padding: 24px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav>
+    <a href="#" class="nav-logo">
+      <div class="nav-dot"></div>
+      CLOCKD
+    </a>
+    <a href="#install" class="nav-cta">ADD TO CHROME →</a>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-glow"></div>
+    <div class="hero-glow2"></div>
+
+    <div class="badge">
+      <div class="badge-dot"></div>
+      FREE CHROME EXTENSION
+    </div>
+
+    <h1>Know where your<br><span>time goes.</span></h1>
+    <p class="hero-sub">Clockd silently tracks every site you visit, scores your productivity, and helps you reclaim your focus — all from your browser.</p>
+
+    <div class="hero-actions">
+      <a href="#install" class="btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/></svg>
+        Add to Chrome — It's Free
+      </a>
+      <a href="#features" class="btn-ghost">See features ↓</a>
+    </div>
+
+    <!-- EXTENSION MOCKUP -->
+    <div class="preview-wrap">
+      <div class="preview-glow"></div>
+      <div class="extension-mockup">
+        <div class="mock-header">
+          <div class="mock-logo">
+            <div class="mock-dot"></div>
+            CLOCKD
+          </div>
+          <div class="mock-stats">
+            <div class="mock-ring">
+              <div class="mock-ring-inner">
+                <div class="mock-ring-num">74</div>
+                <div class="mock-ring-label">score</div>
+              </div>
+            </div>
+            <div class="mock-right">
+              <div class="mock-stat-row">
+                <div class="mock-stat">
+                  <div class="mock-stat-l">Today</div>
+                  <div class="mock-stat-v">2h 14m</div>
+                </div>
+                <div class="mock-stat">
+                  <div class="mock-stat-l">Sites</div>
+                  <div class="mock-stat-v" style="font-size:12px;color:#666">7</div>
+                </div>
+                <div class="mock-stat">
+                  <div class="mock-stat-l">Streak</div>
+                  <div class="mock-stat-v" style="font-size:12px;color:#666">4🔥</div>
+                </div>
+              </div>
+              <div style="font-size:9px;color:#888;margin-bottom:4px">doing well 👍</div>
+              <div class="mock-goal-bar"><div class="mock-goal-fill"></div></div>
+              <div class="mock-goal-label">1h 46m until goal</div>
+            </div>
+          </div>
+        </div>
+        <div class="mock-tabs">
+          <div class="mock-tab active">STATS</div>
+          <div class="mock-tab">BLOCK</div>
+          <div class="mock-tab">SETTINGS</div>
+        </div>
+        <div class="mock-body">
+          <div class="mock-site">
+            <div class="mock-site-row">
+              <div class="mock-site-info">
+                <div class="mock-favicon">↑</div>
+                <span class="mock-domain">github.com</span>
+                <div class="mock-live"></div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="mock-time">58m 4s</span>
+                <span class="mock-pct">43%</span>
+              </div>
+            </div>
+            <div class="mock-bar"><div style="height:100%;width:100%;background:#a78bfa;border-radius:2px"></div></div>
+          </div>
+          <div class="mock-site">
+            <div class="mock-site-row">
+              <div class="mock-site-info">
+                <div class="mock-favicon">↑</div>
+                <span class="mock-domain">notion.so</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="mock-time">32m 11s</span>
+                <span class="mock-pct">24%</span>
+              </div>
+            </div>
+            <div class="mock-bar"><div style="height:100%;width:55%;background:#60a5fa;border-radius:2px"></div></div>
+          </div>
+          <div class="mock-site">
+            <div class="mock-site-row">
+              <div class="mock-site-info">
+                <div class="mock-favicon">↓</div>
+                <span class="mock-domain">youtube.com</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="mock-time">24m 8s</span>
+                <span class="mock-pct">18%</span>
+              </div>
+            </div>
+            <div class="mock-bar"><div style="height:100%;width:41%;background:#34d399;border-radius:2px"></div></div>
+          </div>
+        </div>
+        <div class="mock-footer">made with <span>♥</span> by parasme</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS BAR -->
+  <div class="stats-bar">
+    <div class="stat-item">
+      <div class="stat-num">100<span>%</span></div>
+      <div class="stat-desc">Local — no data ever leaves your device</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num"><span>0</span> ads</div>
+      <div class="stat-desc">Completely free, forever</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num"><span>5</span> files</div>
+      <div class="stat-desc">Tiny, fast, no bloat</div>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="section-label">Features</div>
+    <h2 class="section-title">Everything you need,<br>nothing you don't.</h2>
+    <p class="section-sub">Clockd runs quietly in the background and gives you the full picture when you need it.</p>
+
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">⏱</div>
+        <div class="feature-title">Live Time Tracking</div>
+        <div class="feature-desc">Tracks every site in real-time. Pauses automatically when you're idle, lock your screen, or switch windows.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">📊</div>
+        <div class="feature-title">Productivity Score</div>
+        <div class="feature-desc">A live 0–100 score based on how you're spending your time. Productive sites push it up. Distractions pull it down.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🚫</div>
+        <div class="feature-title">Site Blocker</div>
+        <div class="feature-desc">Add any domain to your blocklist and Clockd will redirect you away — instantly. Stay in the zone.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🔥</div>
+        <div class="feature-title">Daily Streaks</div>
+        <div class="feature-desc">Set a daily screen time goal and track your streak. Miss a day and it resets — simple accountability.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🌙</div>
+        <div class="feature-title">Auto Daily Reset</div>
+        <div class="feature-desc">Your stats clear at midnight every day, keeping your data fresh and relevant. Yesterday's doom scroll doesn't haunt you.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🔒</div>
+        <div class="feature-title">100% Private</div>
+        <div class="feature-desc">All data is stored locally in your browser. No servers, no accounts, no tracking. What you do online stays on your machine.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section>
+    <div class="section-label">How it works</div>
+    <h2 class="section-title">Up and running<br>in 30 seconds.</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-content">
+          <div class="step-title">Download & install</div>
+          <div class="step-desc">Download the ZIP, unzip it, and load the folder into Chrome via Developer Mode. No account needed.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-content">
+          <div class="step-title">Browse normally</div>
+          <div class="step-desc">Clockd runs silently in the background. No setup, no configuration required. Just use your browser like normal.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-content">
+          <div class="step-title">Click the icon anytime</div>
+          <div class="step-desc">Open the popup to see your live stats, productivity score, and daily progress. Block distracting sites in one tap.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-content">
+          <div class="step-title">Set your goal & build a streak</div>
+          <div class="step-desc">Configure your daily screen time goal in Settings. Hit it every day to build your streak. Your data resets at midnight.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRIVACY -->
+  <section>
+    <div class="privacy-card">
+      <div class="privacy-icon">🔐</div>
+      <div style="flex:1">
+        <div class="section-label">Privacy first</div>
+        <h3 style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;color:#fff;margin-bottom:12px;letter-spacing:-0.01em;">Your data never leaves your browser.</h3>
+        <p style="color:var(--muted);font-size:15px;margin-bottom:24px;">Clockd stores everything in Chrome's local storage — a sandboxed space only your browser can access. There are no servers, no analytics, and no accounts.</p>
+        <div class="privacy-points">
+          <div class="privacy-point"><div class="check">✓</div> No external servers or API calls</div>
+          <div class="privacy-point"><div class="check">✓</div> No account or sign-in required</div>
+          <div class="privacy-point"><div class="check">✓</div> No third-party analytics or tracking</div>
+          <div class="privacy-point"><div class="check">✓</div> Browsing history never leaves your device</div>
+          <div class="privacy-point"><div class="check">✓</div> Open and auditable — 5 files, ~300 lines of code</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="cta-section" id="install">
+    <h2>Start tracking.<br>Start winning.</h2>
+    <p>Free forever. No account. 30 second setup.</p>
+    <a href="#" class="btn-primary" style="display:inline-flex;font-size:15px;padding:16px 36px">
+      Download Clockd — Free
+    </a>
+    <div class="install-steps">
+      <div class="install-step">① Download ZIP</div>
+      <div class="install-sep">→</div>
+      <div class="install-step">② Unzip folder</div>
+      <div class="install-sep">→</div>
+      <div class="install-step">③ chrome://extensions</div>
+      <div class="install-sep">→</div>
+      <div class="install-step">④ Load unpacked</div>
+      <div class="install-sep">→</div>
+      <div class="install-step">⑤ Done 🎉</div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-logo">
+      <div class="nav-dot"></div>
+      CLOCKD
+    </div>
+    <div class="footer-credit">made with <span>♥</span> by parasme</div>
+  </footer>
+
+</body>
+</html>
